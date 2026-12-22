@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AquaMama: a water tracker made for pregnancy</title>
+  <meta name="description" content="Log a drink in a tap, get gentle reminders, and watch your water add up all the way to your due date. Coming soon for iPhone and iPad.">
+  <link rel="canonical" href="https://rsdesignllc.github.io/aquamama/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="AquaMama: a water tracker made for pregnancy">
+  <meta property="og:description" content="Log a drink in a tap, get gentle reminders, and watch your water add up all the way to your due date. Coming soon for iPhone and iPad.">
+  <meta property="og:url" content="https://rsdesignllc.github.io/aquamama/">
+  <meta property="og:image" content="https://rsdesignllc.github.io/aquamama/img/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#ff92b1">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  
+  <main id="main">
+    <section class="hero">
+      <header><div class="wrap top">
+      <a class="brand" href="./"><img src="img/icon.webp" alt="" width="38" height="38">AquaMama</a>
+      <nav aria-label="Main"><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
+    </div></header>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>A glass for you and baby.</h1>
+          <p>AquaMama is a water tracker made for pregnancy. Tap to log a drink, get a gentle nudge when it's been a while, and watch your water add up all the way to your due date.</p>
+          <!-- At launch, replace this paragraph with a link to https://apps.apple.com/app/id6798321864 -->
+          <p class="soon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5.5" y="2" width="13" height="20" rx="3.2"/><path d="M10.5 5.500h3"/></svg>Coming soon to the App Store</p>
+          <p class="fine">For iPhone and iPad with iOS 26.5 or later.</p>
+        </div>
+        <div class="demo">
+          <canvas id="glass" width="840" height="1240" role="img" aria-label="A glass of water that fills as you add drinks"></canvas>
+          <div class="pour" role="group" aria-label="Add a drink to the glass">
+            <button type="button" data-oz="8" aria-label="Add a glass, 8 ounces"><svg viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M2 1h16l-2 18.200A2 2 0 0 1 14 21H6a2 2 0 0 1-2-1.800L2 1Zm2.3 2 .5 4.500h10.400l.5-4.500H4.300Z"/></svg>8 oz</button>
+            <button type="button" data-oz="16" aria-label="Add a bottle, 16 ounces"><svg viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M7 0h6v3H7zM6 4h8c1.5 1 2 2.2 2 4v11.500a2.5 2.5 0 0 1-2.5 2.500h-7A2.5 2.5 0 0 1 4 19.500V8c0-1.8.5-3 2-4Zm4 6c-1.6 2-2.3 3-2.3 4.200a2.3 2.3 0 0 0 4.6 0C12.3 13 11.6 12 10 10Z"/></svg>16 oz</button>
+            <button type="button" data-oz="24" aria-label="Add a big bottle, 24 ounces"><svg viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M10 0C5 6.5 3 10.5 3 14a7 7 0 0 0 14 0c0-3.5-2-7.5-7-14Z"/></svg>24 oz</button>
+            <button type="button" id="reset" hidden>Empty the glass</button>
+          </div>
+          <p class="hint" id="hint" aria-live="polite">Go on, add a drink. You can poke the water too.</p>
+          <p class="sr" id="status" role="status"></p>
+        </div>
+      </div>
+      <svg class="wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path fill="#fdf0f2" d="M0 48C180 8 330 8 520 40s330 44 520 14 290-38 400-10v46H0Z"/></svg>
+    </section>
+
+    <section class="screens">
+      <div class="wrap">
+        <h2>Log it in a tap, then get on with your day.</h2>
+        <ul class="phones">
+          <li>
+            <div class="phone"><img src="img/reminders.webp" alt="The Reminders tab, set to nudge every 2 hours from 8 AM to 8 PM" width="640" height="1391" loading="lazy"></div>
+            <h3>Gentle, not naggy</h3>
+            <p>Pick your hours and how often. AquaMama sends a short note during your day, and you can switch it off any time.</p>
+          </li>
+          <li>
+            <div class="phone"><img src="img/you.webp" alt="The You tab, showing week 24 and a baby the size of an ear of corn" width="640" height="1391" loading="lazy"></div>
+            <h3>Your week, always there</h3>
+            <p>Add your due date to see your week, your trimester, and what baby is about the size of right now.</p>
+          </li>
+          <li>
+            <div class="phone"><img src="img/history.webp" alt="The History tab, a bar chart of the week with five of seven days at goal" width="640" height="1391" loading="lazy"></div>
+            <h3>A week at a glance</h3>
+            <p>Bars fill in blue on the days you reach your goal. Missed a day? Tomorrow is a fresh glass.</p>
+          </li>
+        </ul>
+        <p class="also">You choose the daily goal, in ounces or milliliters. Save your water to Apple Health if you like. And if you're not pregnant, choose Just hydration and all the baby details disappear.</p>
+      </div>
+    </section>
+
+    <section class="plus">
+      <svg class="surface" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path fill="#0f6cd6" d="M0 40C200 78 360 76 560 44S900 4 1090 28s250 42 350 20v43H0Z"/></svg>
+      <div class="wrap plus-grid">
+        <div class="bottles" role="img" aria-label="Two of the bottles in AquaMama Plus: a flip-top and a wide-mouth">
+          <div class="bottle" style="--level: 44%">
+            <img src="img/bottle-back.webp" alt="" loading="lazy"><div class="fill"><i></i></div><img src="img/bottle-fliptopfront.webp" alt="" loading="lazy">
+          </div>
+          <div class="bottle" style="--level: 60%">
+            <img src="img/bottle-back.webp" alt="" loading="lazy"><div class="fill"><i></i></div><img src="img/bottle-widemouthfront.webp" alt="" loading="lazy">
+          </div>
+        </div>
+        <div>
+          <h2>AquaMama Plus</h2>
+          <p>Pay once. Yours forever. No subscription.</p>
+          <dl>
+            <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9M15 6h6v6"/></svg><dt>Long-term history</dt><dd>Months of drinks, trends and insights.</dd></div>
+            <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2ZM10 21h4"/></svg><dt>Adaptive reminders</dt><dd>Quiet once you've had enough, and a nudge when you're behind.</dd></div>
+            <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11Z"/></svg><dt>Postpartum and breastfeeding</dt><dd>Goals, facts and a baby age that follow you after birth.</dd></div>
+            <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h6v3H9zM8 5h8l1 3v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8l1-3ZM7 13h10"/></svg><dt>Make it yours</dt><dd>Your water in a flip-top bottle, a wide-mouth bottle or a simple ring.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="private">
+      <div class="wrap private-grid">
+        <h2>What you log stays on your device.</h2>
+        <div>
+          <p>There's no account to make, no ads and no tracking. Your drinks and your due date are never sent to us.</p>
+          <p><a href="privacy.html">Read the privacy policy</a></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="note">
+      <div class="wrap">
+        <blockquote>“AquaMama was inspired by my wife's pregnancies. We have four kids, so I've watched her go through it four times. Every time, staying on top of water was a daily job.”</blockquote>
+        <p>Rei, who makes AquaMama in Colorado. <a href="about.html">Read the whole note</a></p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap foot">
+      <div>
+        <a class="brand" href="./"><img src="img/icon.webp" alt="" width="38" height="38">AquaMama</a>
+        <p>AquaMama is a tracker, not medical advice. Ask your doctor or midwife how much water is right for you.</p>
+      </div>
+      <ul>
+        <li><a href="about.html">About</a></li>
+        <li><a href="privacy.html">Privacy Policy</a></li>
+        <li><a href="terms.html">Terms and Conditions</a></li>
+        <li><a href="mailto:aquamama@rsdesign.llc">Contact</a></li>
+      </ul>
+    </div>
+  </footer>
+  <script src="glass.js" defer></script>
+</body>
+</html>
