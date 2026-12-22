@@ -1,16 +1,20 @@
 // The tumbler from the app's Today tab: tap an amount to fill it, poke the water to ripple it.
+// The glass and water are Blender renders (Design/render_glass.py in the app's repo): the glass empty, the glass
+// full, and the top of the water at six levels. The shader puts them together at the current level.
 (() => {
-  const canvas = document.getElementById("glass");
-  const ctx = canvas.getContext("2d");
+  const stage = document.getElementById("glass");
+  const [canvas, over] = stage.querySelectorAll("canvas");
+  const ctx = over.getContext("2d");
   const status = document.getElementById("status");
   const hint = document.getElementById("hint");
   const buttons = [...document.querySelectorAll("[data-oz]")];
   const reset = document.getElementById("reset");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-  const W = 420, H = 620, CX = W / 2;
-  const TOP = 40, FLOOR = 556, R_TOP = 186, R_FLOOR = 146, TILT = 0.15;
-  const GOAL = 96, N = 64;
+  const W = 420, H = 620, CX = W / 2, GOAL = 96, N = 64;
+  // The model's measurements, the same as in render_glass.py. UNIT is canvas points for one of its units.
+  const SIN = 0.17, COS = Math.sqrt(1 - SIN * SIN), UNIT = W / 2.7, BOTTOM = -0.62;
+  const LOW = 0.2, HIGH = 2.5;
   const font = getComputedStyle(document.documentElement).getPropertyValue("--rounded");
   const facts = [
     "Watermelon really is mostly water: about 92%.",
@@ -23,7 +27,8 @@
   ];
 
   let total = 48, level = 0.5, speed = 0, pokes = 0, nextFact = 0;
-  let visible = true, frame = 0, last = 0, clock = 0, lastX = null;
+  let poke = [0, 0, 99];    // where the last touch landed on the water, and how long ago
+  let visible = true, ready = false, frame = 0, last = 0, clock = 0, lastX = null;
   const h = new Float32Array(N), v = new Float32Array(N);
 
   const words = () => {
@@ -35,19 +40,28 @@
     return "Goal reached. Well done, mama!";
   };
 
-  const wall = y => R_FLOOR + (R_TOP - R_FLOOR) * (FLOOR - y) / (FLOOR - TOP);
-  const surfaceY = () => FLOOR - 12 - level * 440;
-  const ripple = x => {
-    const t = (x + 1) / 2 * (N - 1), i = Math.min(N - 2, Math.floor(t));
-    const swell = calm.matches ? 0 : Math.sin(x * 4 + clock * 1.7) * 1.6 + Math.sin(x * 7 - clock * 2.3) * 0.9;
-    return h[i] + (h[i + 1] - h[i]) * (t - i) + swell;
-  };
-  // Walks one edge of the water's surface: side 1 is the near edge, -1 the far one.
-  const edge = (y, r, side, from, to) => {
-    for (let k = 0; k <= 48; k++) {
-      const x = from + (to - from) * k / 48;
-      ctx.lineTo(CX + x * r, y + side * Math.sqrt(1 - x * x) * r * TILT + ripple(x) * (side > 0 ? 1 : 0.6));
+  const height = () => LOW + (HIGH - LOW) * level;
+  // Seen through the wall, the water looks as wide as the glass.
+  const inside = z => 0.79 + 0.21 * z / 2.86 - 0.01;
+  const toY = up => H - (up - BOTTOM) * UNIT;
+  const swell = x => calm.matches ? 0 : Math.sin(x * 4 + clock * 1.7) * 1.1 + Math.sin(x * 7 - clock * 2.3) * 0.6;
+  // Everything from the water's edge down: its near edge (side 1), or the far one (-1) to take in its top too.
+  const under = side => {
+    const z = height(), r = inside(z) * UNIT, y = toY(z * COS), path = new Path2D();
+    path.moveTo(0, H);
+    path.lineTo(0, y);
+    for (let i = 0; i < N; i++) {
+      const x = i / (N - 1) * 2 - 1;
+      path.lineTo(CX + x * r, y + side * Math.sqrt(1 - x * x) * r * SIN - (h[i] + swell(x)) * (side > 0 ? 1 : 0.6));
     }
+    path.lineTo(W, y);
+    path.lineTo(W, H);
+    return path;
+  };
+  const top = () => {
+    const z = height(), r = inside(z) * UNIT, path = new Path2D();
+    path.ellipse(CX, toY(z * COS), r, r * SIN, 0, 0, 7);
+    return path;
   };
 
   function label(color, shadow) {
@@ -57,109 +71,166 @@
     ctx.shadowBlur = shadow ? 8 : 0;
     ctx.shadowOffsetY = shadow ? 1 : 0;
     ctx.font = `700 104px ${font}`;
-    ctx.fillText(total, CX, 292);
+    ctx.fillText(total, CX, 286);
     ctx.font = `600 25px ${font}`;
-    ctx.fillText(`of ${GOAL} oz`, CX, 330);
+    ctx.fillText(`of ${GOAL} oz`, CX, 323);
     ctx.font = `600 19px ${font}`;
-    ctx.fillText(words(), CX, 364);
+    ctx.fillText(words(), CX, 355);
     ctx.shadowColor = "transparent";
   }
 
+  const VERTEX = `#version 300 es
+    in vec2 at; out vec2 uv;
+    void main() { uv = at * .5 + .5; gl_Position = vec4(at, 0., 1.); }`;
+  const FRAGMENT = `#version 300 es
+    precision highp float;
+    in vec2 uv; out vec4 color;
+    uniform sampler2D empty, full, surfaces;
+    uniform float level, clock, h[${N}];
+    uniform vec3 poke;
+    const float SIN = ${SIN}, COS = ${COS.toFixed(6)}, FW = 2.7, FH = 2.7 * 62. / 42., BOTTOM = ${BOTTOM.toFixed(2)};
+
+    float inside(float z) { return .79 + .21 * z / 2.86 - .01; }
+    float ripple(float x) {
+      float t = clamp((x + 1.) * .5, 0., 1.) * ${N - 1}.;
+      int i = min(int(t), ${N - 2});
+      return mix(h[i], h[i + 1], t - float(i));
+    }
+    // One strip of the surfaces image. The place on the water is the same at every level, only its size changes.
+    vec3 surface(int i, vec2 on) {
+      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * float(i) / 5., r = inside(z);
+      float v = clamp(.5 + on.y * r * SIN / (FH * .14), .01, .99);
+      return texture(surfaces, vec2(.5 + on.x * r / FW, (float(i) + v) / 6.)).rgb;
+    }
+    // Small waves, plus rings that spread from the last touch. Returns the slope.
+    float waves(vec2 p) {
+      float w = sin(p.x * 9. + p.y * 5. + clock * 1.6) * .3 + sin(p.x * -6. + p.y * 11. + clock * 2.1) * .25
+              + sin(p.x * 17. - p.y * 8. - clock * 1.3) * .15;
+      float d = distance(p, poke.xy), front = poke.z * 1.5;
+      return w + 2.6 * sin((d - front) * 26.) * exp(-abs(d - front) * 5.) * exp(-poke.z * 2.2);
+    }
+
+    void main() {
+      vec2 at = vec2((uv.x - .5) * FW, BOTTOM + uv.y * FH);
+      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * level, r = inside(z), c = z * COS;
+      float x = at.x / r, bow = sqrt(max(0., 1. - x * x)) * r * SIN, lift = ripple(x);
+      float px = fwidth(at.y);
+      float near = c - bow + lift, far = c + bow + lift * .6;
+      float wet = smoothstep(0., .035, level);
+
+      vec3 glass = texture(empty, uv).rgb;
+      // Under the water, the light wavers a little.
+      float depth = max(0., near - at.y);
+      float bend = (sin(at.y * 9. + clock * 1.4) * .0012 + (ripple(x + .05) - ripple(x - .05)) * .12 * exp(-depth * 2.5))
+                 * smoothstep(1., .8, abs(x));
+      vec3 water = texture(full, uv + vec2(bend, 0.)).rgb;
+      float shimmer = sin(at.x * 11. + sin(at.y * 7. + clock) * 1.6 + clock * .8) * sin(at.y * 8. - clock * .9 + at.x * 3.);
+      water *= 1. + .022 * shimmer * smoothstep(1., .7, abs(x)) * smoothstep(.05, .4, at.y);
+
+      // On the table, the glow through the water grows as the glass fills.
+      float outer = .79 + .21 * at.y / COS / 2.86;
+      float table = max(smoothstep(outer, outer + .14, abs(at.x)), smoothstep(-.14, -.32, at.y));
+      float below = smoothstep(near + px, near - px, at.y);
+      vec3 rgb = mix(glass, water, mix(below, smoothstep(0., 1., level), table) * wet);
+
+      // The top of the water
+      vec2 on = vec2(x, clamp((at.y - c - lift * mix(1., .6, (at.y - near) / max(.001, far - near))) / (r * SIN), -1., 1.));
+      float slope = waves(on);
+      vec2 seen = on + vec2(slope * .035, slope * .05) * (1. - dot(on, on) * .8);
+      float step_ = level * 5.; int i = clamp(int(step_), 0, 4);
+      vec3 upper = mix(surface(i, seen), surface(i + 1, seen), clamp(step_ - float(i), 0., 1.));
+      upper = upper * (1.04 + slope * .09) + smoothstep(.55, 1.5, slope) * .35;
+      float inTop = smoothstep(near - px, near + px, at.y) * smoothstep(far + px, far - px, at.y) * step(abs(x), 1.);
+      rgb = mix(rgb, upper, inTop * wet);
+      // Light caught where the water meets the near side of the glass
+      float line = exp(-pow((at.y - near) / .011, 2.)) * smoothstep(1.02, .97, abs(x));
+      rgb += line * wet * vec3(.30, .30, .26);
+
+      // Fade into the page at the edges of the picture.
+      vec2 edge = min(uv, 1. - uv);
+      float a = smoothstep(0., .10, edge.x) * smoothstep(0., .07, edge.y);
+      color = vec4(clamp(rgb, 0., 1.) * a, a);
+    }`;
+
+  const images = ["empty", "full", "surfaces"].map(name => {
+    const image = new Image();
+    image.src = `img/glass-${name}.webp`;
+    return image;
+  });
+  const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false });
+  const flat = gl ? null : canvas.getContext("2d");
+  let at = null;
+
+  function setUp() {
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source.trim());
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(program, "at");
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    ["empty", "full", "surfaces"].forEach((name, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, images[i]);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      // Smaller copies keep the glass smooth on screens that show it below full size.
+      const sizes = name !== "surfaces";
+      if (sizes) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sizes ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.uniform1i(gl.getUniformLocation(program, name), i);
+    });
+    at = Object.fromEntries(["level", "clock", "h", "poke"].map(n => [n, gl.getUniformLocation(program, n)]));
+  }
+
+  const heights = new Float32Array(N);
+
   function draw() {
-    const scale = canvas.width / W;
+    if (!ready) return;
+    if (gl) {
+      for (let i = 0; i < N; i++) heights[i] = (h[i] + swell(i / (N - 1) * 2 - 1)) / UNIT;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform1f(at.level, level);
+      gl.uniform1f(at.clock, clock);
+      gl.uniform1fv(at.h, heights);
+      gl.uniform3f(at.poke, ...poke);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else {
+      // Without WebGL: the full glass below the waterline, the empty one above.
+      flat.setTransform(canvas.width / W, 0, 0, canvas.width / W, 0, 0);
+      flat.drawImage(images[0], 0, 0, W, H);
+      if (level > 0.01) {
+        flat.save(); flat.clip(under(1)); flat.drawImage(images[1], 0, 0, W, H); flat.restore();
+        flat.fillStyle = "rgba(90,200,250,.75)"; flat.fill(top());
+      }
+    }
+    // The words are dark above the water and white where they are in it.
+    const scale = over.width / W;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const y = surfaceY(), r = wall(y) - 9, base = R_FLOOR - 9;
-
-    // Shadow on the table
-    const ground = ctx.createRadialGradient(CX, 0, 20, CX, 0, 190);
-    ground.addColorStop(0, "rgba(63,13,34,.34)");
-    ground.addColorStop(1, "rgba(63,13,34,0)");
-    ctx.save(); ctx.translate(0, 580); ctx.scale(1, 0.16); ctx.fillStyle = ground;
-    ctx.beginPath(); ctx.arc(CX, 0, 190, 0, 7); ctx.fill(); ctx.restore();
-
-    // Glass: outline shared by the tint and the rim light
-    const outline = new Path2D();
-    outline.moveTo(CX - R_TOP, TOP);
-    outline.lineTo(CX - R_FLOOR, FLOOR);
-    outline.ellipse(CX, FLOOR + 6, R_FLOOR, R_FLOOR * TILT + 10, 0, Math.PI, 0, true);
-    outline.lineTo(CX + R_TOP, TOP);
-    outline.ellipse(CX, TOP, R_TOP, R_TOP * TILT, 0, 0, Math.PI, true);
-    const body = ctx.createLinearGradient(CX - R_TOP, 0, CX + R_TOP, 0);
-    body.addColorStop(0, "rgba(229,239,246,.86)");
-    body.addColorStop(.14, "rgba(255,255,255,.5)");
-    body.addColorStop(.6, "rgba(255,255,255,.36)");
-    body.addColorStop(1, "rgba(215,230,242,.84)");
-    ctx.fillStyle = body;
-    ctx.fill(outline);
-
     label("#3f0d22", "");
-
-    // Water
-    const water = new Path2D();
-    const add = (side, from, to, first) => {
-      for (let k = 0; k <= 48; k++) {
-        const x = from + (to - from) * k / 48;
-        const px = CX + x * r, py = y + side * Math.sqrt(Math.max(0, 1 - x * x)) * r * TILT + ripple(x) * (side > 0 ? 1 : .6);
-        first && k === 0 ? water.moveTo(px, py) : water.lineTo(px, py);
-      }
-    };
-    add(-1, -1, 1, true);
-    water.lineTo(CX + base, FLOOR - 8);
-    water.ellipse(CX, FLOOR - 8, base, base * TILT, 0, 0, Math.PI);
-    water.closePath();
-    const blue = ctx.createLinearGradient(0, y, 0, FLOOR + 14);
-    blue.addColorStop(0, "#3fc3f7");
-    blue.addColorStop(.45, "#239bee");
-    blue.addColorStop(1, "#0d66d9");
-    ctx.fillStyle = blue;
-    ctx.fill(water);
-
     ctx.save();
-    ctx.clip(water);
-    // Light gathered on the floor of the glass
-    ctx.strokeStyle = "rgba(170,232,255,.26)";
-    ctx.lineWidth = 2.5;
-    for (let k = 0; k < 4; k++) {
-      ctx.beginPath();
-      for (let x = -1; x <= 1.01; x += .08) {
-        const py = FLOOR - 14 + k * 9 + Math.sin(x * 5 + k * 1.9 + clock * .7) * 7;
-        ctx.lineTo(CX + x * base * .86, py);
-      }
-      ctx.stroke();
-    }
-    // Top of the water
-    ctx.beginPath(); edge(y, r, -1, -1, 1); edge(y, r, 1, 1, -1); ctx.closePath();
-    const top = ctx.createLinearGradient(0, y - r * TILT, 0, y + r * TILT);
-    top.addColorStop(0, "#1f86dd");
-    top.addColorStop(1, "#5fd2fb");
-    ctx.fillStyle = top;
-    ctx.fill();
+    ctx.clip(under(-1));
+    ctx.clearRect(0, 0, W, H);
+    label("#fff", "rgba(3,45,110,.75)");
     ctx.restore();
-    ctx.beginPath(); edge(y, r, 1, -.995, .995);
-    ctx.strokeStyle = "rgba(225,248,255,.95)"; ctx.lineWidth = 2; ctx.stroke();
-
-    // The same words in white, only where they are under water
-    ctx.save(); ctx.clip(water); label("#fff", "rgba(4,50,120,.55)"); ctx.restore();
-
-    // Reflections and rim
-    ctx.save(); ctx.clip(outline);
-    ctx.filter = "blur(5px)";
-    ctx.fillStyle = "rgba(255,255,255,.5)";
-    ctx.beginPath(); ctx.moveTo(66, 92); ctx.lineTo(92, 96); ctx.lineTo(112, 520); ctx.lineTo(97, 516); ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.34)";
-    ctx.beginPath(); ctx.moveTo(362, 96); ctx.lineTo(372, 94); ctx.lineTo(341, 505); ctx.lineTo(334, 507); ctx.fill();
-    ctx.filter = "none";
-    ctx.restore();
-    ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3; ctx.stroke(outline);
-    ctx.beginPath(); ctx.ellipse(CX, TOP, R_TOP, R_TOP * TILT, 0, 0, 7);
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke();
   }
 
   function step(now) {
     const dt = Math.min(0.033, (now - last) / 1000 || 0.016);
     last = now;
     clock += dt;
+    poke[2] += dt;
     // A springy fill, then a wave that travels along the surface.
     speed += ((total / GOAL - level) * 46 - speed * 8.5) * dt;
     level += speed * dt;
@@ -175,6 +246,7 @@
   }
 
   function wake() {
+    if (!ready) return;
     if (calm.matches) { level = total / GOAL; h.fill(0); v.fill(0); draw(); return; }
     if (!frame && visible) { last = performance.now(); frame = requestAnimationFrame(step); }
   }
@@ -198,42 +270,58 @@
 
   buttons.forEach(b => b.addEventListener("click", () => {
     total = Math.min(GOAL, total + Number(b.dataset.oz));
-    push(Math.random() * .8 - .4, 330);
+    const x = Math.random() * .8 - .4;
+    push(x, 330);
+    poke = [x, 0, 0];
     say(); wake();
   }));
   reset.addEventListener("click", () => { total = 0; say(); wake(); });
 
   const spot = e => {
-    const box = canvas.getBoundingClientRect();
+    const box = stage.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width * W, y = (e.clientY - box.top) / box.height * H;
-    return { x: (x - CX) / wall(y), wet: y > surfaceY() - 34 && y < FLOOR + 20 && Math.abs(x - CX) < wall(y) };
+    const z = height(), r = inside(z) * UNIT, on = (x - CX) / r, up = (toY(z * COS) - y) / (r * SIN);
+    return { x: on, y: Math.max(-.6, Math.min(.8, up)), wet: up < 1.3 && y < toY(-0.15) && Math.abs(on) < 1 };
   };
-  canvas.addEventListener("pointerdown", e => {
+  stage.addEventListener("pointerdown", e => {
     const p = spot(e);
     if (!p.wet) return;
     lastX = p.x;
     push(p.x, 420);
+    if (!calm.matches) poke = [p.x, p.y, 0];
     if (++pokes % 4 === 0) hint.textContent = `Did you know? ${facts[nextFact++ % facts.length]}`;
     wake();
   });
-  canvas.addEventListener("pointermove", e => {
+  stage.addEventListener("pointermove", e => {
     if (lastX === null) return;
     const p = spot(e);
     if (p.wet) push(p.x, Math.min(160, Math.abs(p.x - lastX) * 1500));
     lastX = p.x;
   });
-  ["pointerup", "pointercancel", "pointerleave"].forEach(n => canvas.addEventListener(n, () => { lastX = null; }));
+  ["pointerup", "pointercancel", "pointerleave"].forEach(n => stage.addEventListener(n, () => { lastX = null; }));
 
   new ResizeObserver(() => {
     const dpr = Math.min(3, devicePixelRatio || 1);
-    canvas.width = Math.round(canvas.clientWidth * dpr);
-    canvas.height = Math.round(canvas.width * H / W);
+    for (const c of [canvas, over]) {
+      c.width = Math.round(stage.clientWidth * dpr);
+      c.height = Math.round(c.width * H / W);
+    }
     draw();
-  }).observe(canvas);
+  }).observe(stage);
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     if (visible) wake(); else { cancelAnimationFrame(frame); frame = 0; }
-  }).observe(canvas);
+  }).observe(stage);
   calm.addEventListener("change", () => { cancelAnimationFrame(frame); frame = 0; wake(); });
-  draw();
+  if (gl) {
+    // A phone can take the graphics away from a page in the background, and hand them back later.
+    canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); ready = false; cancelAnimationFrame(frame); frame = 0; });
+    canvas.addEventListener("webglcontextrestored", () => { setUp(); ready = true; draw(); wake(); });
+  }
+  Promise.all(images.map(i => i.decode())).then(() => {
+    if (gl) setUp();
+    ready = true;
+    draw();
+    wake();
+  });
 })();

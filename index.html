@@ -15,7 +15,9 @@
   <meta name="theme-color" content="#ff92b1">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="preload" as="image" href="img/glass-empty.webp">
+  <link rel="preload" as="image" href="img/glass-full.webp">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -35,7 +37,7 @@
           <p class="fine">For iPhone and iPad with iOS 26.5 or later.</p>
         </div>
         <div class="demo">
-          <canvas id="glass" width="840" height="1240" role="img" aria-label="A glass of water that fills as you add drinks"></canvas>
+          <div id="glass" role="img" aria-label="A glass of water that fills as you add drinks"><canvas></canvas><canvas></canvas></div>
           <div class="pour" role="group" aria-label="Add a drink to the glass">
             <button type="button" data-oz="8" aria-label="Add a glass, 8 ounces"><svg viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M2 1h16l-2 18.200A2 2 0 0 1 14 21H6a2 2 0 0 1-2-1.800L2 1Zm2.3 2 .5 4.500h10.400l.5-4.500H4.300Z"/></svg>8 oz</button>
             <button type="button" data-oz="16" aria-label="Add a bottle, 16 ounces"><svg viewBox="0 0 20 22" fill="currentColor" aria-hidden="true"><path d="M7 0h6v3H7zM6 4h8c1.5 1 2 2.2 2 4v11.500a2.5 2.5 0 0 1-2.5 2.500h-7A2.5 2.5 0 0 1 4 19.500V8c0-1.8.5-3 2-4Zm4 6c-1.6 2-2.3 3-2.3 4.200a2.3 2.3 0 0 0 4.6 0C12.3 13 11.6 12 10 10Z"/></svg>16 oz</button>
@@ -128,6 +130,6 @@
       </ul>
     </div>
   </footer>
-  <script src="glass.js" defer></script>
+  <script src="glass.js?v=2" defer></script>
 </body>
 </html>

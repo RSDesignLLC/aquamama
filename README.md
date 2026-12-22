@@ -4,7 +4,7 @@ The site for [AquaMama](https://rsdesignllc.github.io/aquamama/), a water tracke
 
 Plain HTML, CSS and one small script. There is no build step: pushing to `main` publishes it with GitHub Pages.
 
-- `index.html`: home page (`glass.js` draws the glass you can fill)
+- `index.html`: home page (`glass.js` fills the glass, from the Blender renders in `img/glass-*.webp`)
 - `about.html`, `privacy.html`, `terms.html`: keep these in step with the text in the app
 - `style.css`: all styles
 
