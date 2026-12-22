@@ -13,7 +13,7 @@
 
   const W = 420, H = 620, CX = W / 2, GOAL = 96, N = 64;
   // The model's measurements, the same as in render_glass.py. UNIT is canvas points for one of its units.
-  const SIN = 0.17, COS = Math.sqrt(1 - SIN * SIN), UNIT = W / 2.7, BOTTOM = -0.62;
+  const EYE = 4.3, AWAY = 11, UNIT = W / 2.7, BOTTOM = -0.8;
   const LOW = 0.2, HIGH = 2.5;
   const font = getComputedStyle(document.documentElement).getPropertyValue("--rounded");
   const facts = [
@@ -44,23 +44,28 @@
   // Seen through the wall, the water looks as wide as the glass.
   const inside = z => 0.79 + 0.21 * z / 2.86 - 0.01;
   const toY = up => H - (up - BOTTOM) * UNIT;
+  // A circle at height z as the eye sees it: an ellipse that gets rounder the further it is below eye level.
+  const ellipse = z => {
+    const r = inside(z), k = AWAY * AWAY - r * r;
+    return { y: toY(EYE + (z - EYE) * AWAY * AWAY / k), rx: AWAY * r / Math.sqrt(k) * UNIT, ry: (EYE - z) * r * AWAY / k * UNIT };
+  };
   const swell = x => calm.matches ? 0 : Math.sin(x * 4 + clock * 1.7) * 1.1 + Math.sin(x * 7 - clock * 2.3) * 0.6;
   // Everything from the water's edge down: its near edge (side 1), or the far one (-1) to take in its top too.
   const under = side => {
-    const z = height(), r = inside(z) * UNIT, y = toY(z * COS), path = new Path2D();
+    const { y, rx, ry } = ellipse(height()), path = new Path2D();
     path.moveTo(0, H);
     path.lineTo(0, y);
     for (let i = 0; i < N; i++) {
       const x = i / (N - 1) * 2 - 1;
-      path.lineTo(CX + x * r, y + side * Math.sqrt(1 - x * x) * r * SIN - (h[i] + swell(x)) * (side > 0 ? 1 : 0.6));
+      path.lineTo(CX + x * rx, y + side * Math.sqrt(1 - x * x) * ry - (h[i] + swell(x)) * (side > 0 ? 1 : 0.6));
     }
     path.lineTo(W, y);
     path.lineTo(W, H);
     return path;
   };
   const top = () => {
-    const z = height(), r = inside(z) * UNIT, path = new Path2D();
-    path.ellipse(CX, toY(z * COS), r, r * SIN, 0, 0, 7);
+    const { y, rx, ry } = ellipse(height()), path = new Path2D();
+    path.ellipse(CX, y, rx, ry, 0, 0, 7);
     return path;
   };
 
@@ -71,11 +76,11 @@
     ctx.shadowBlur = shadow ? 8 : 0;
     ctx.shadowOffsetY = shadow ? 1 : 0;
     ctx.font = `700 104px ${font}`;
-    ctx.fillText(total, CX, 286);
+    ctx.fillText(total, CX, 240);
     ctx.font = `600 25px ${font}`;
-    ctx.fillText(`of ${GOAL} oz`, CX, 323);
+    ctx.fillText(`of ${GOAL} oz`, CX, 277);
     ctx.font = `600 19px ${font}`;
-    ctx.fillText(words(), CX, 355);
+    ctx.fillText(words(), CX, 309);
     ctx.shadowColor = "transparent";
   }
 
@@ -88,9 +93,14 @@
     uniform sampler2D empty, full, surfaces;
     uniform float level, clock, h[${N}];
     uniform vec3 poke;
-    const float SIN = ${SIN}, COS = ${COS.toFixed(6)}, FW = 2.7, FH = 2.7 * 62. / 42., BOTTOM = ${BOTTOM.toFixed(2)};
+    const float EYE = ${EYE.toFixed(2)}, AWAY = ${AWAY.toFixed(2)}, STRIP = .17, FW = 2.7, FH = 2.7 * 62. / 42., BOTTOM = ${BOTTOM.toFixed(2)};
 
     float inside(float z) { return .79 + .21 * z / 2.86 - .01; }
+    // A circle at height z as the eye sees it: its middle, half its width, half its height.
+    vec3 ellipse(float z) {
+      float r = inside(z), k = AWAY * AWAY - r * r;
+      return vec3(EYE + (z - EYE) * AWAY * AWAY / k, AWAY * r / sqrt(k), (EYE - z) * r * AWAY / k);
+    }
     float ripple(float x) {
       float t = clamp((x + 1.) * .5, 0., 1.) * ${N - 1}.;
       int i = min(int(t), ${N - 2});
@@ -98,9 +108,10 @@
     }
     // One strip of the surfaces image. The place on the water is the same at every level, only its size changes.
     vec3 surface(int i, vec2 on) {
-      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * float(i) / 5., r = inside(z);
-      float v = clamp(.5 + on.y * r * SIN / (FH * .14), .01, .99);
-      return texture(surfaces, vec2(.5 + on.x * r / FW, (float(i) + v) / 6.)).rgb;
+      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * float(i) / 5.;
+      vec3 e = ellipse(z);
+      float v = clamp(.5 + on.y * e.z / (FH * STRIP), .01, .99);
+      return texture(surfaces, vec2(.5 + on.x * e.y / FW, (float(i) + v) / 6.)).rgb;
     }
     // Small waves, plus rings that spread from the last touch. Returns the slope.
     float waves(vec2 p) {
@@ -112,8 +123,10 @@
 
     void main() {
       vec2 at = vec2((uv.x - .5) * FW, BOTTOM + uv.y * FH);
-      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * level, r = inside(z), c = z * COS;
-      float x = at.x / r, bow = sqrt(max(0., 1. - x * x)) * r * SIN, lift = ripple(x);
+      float z = ${LOW.toFixed(2)} + ${(HIGH - LOW).toFixed(2)} * level;
+      vec3 e = ellipse(z);
+      float c = e.x, r = e.y;
+      float x = at.x / r, bow = sqrt(max(0., 1. - x * x)) * e.z, lift = ripple(x);
       float px = fwidth(at.y);
       float near = c - bow + lift, far = c + bow + lift * .6;
       float wet = smoothstep(0., .035, level);
@@ -125,16 +138,17 @@
                  * smoothstep(1., .8, abs(x));
       vec3 water = texture(full, uv + vec2(bend, 0.)).rgb;
       float shimmer = sin(at.x * 11. + sin(at.y * 7. + clock) * 1.6 + clock * .8) * sin(at.y * 8. - clock * .9 + at.x * 3.);
-      water *= 1. + .022 * shimmer * smoothstep(1., .7, abs(x)) * smoothstep(.05, .4, at.y);
+      water *= 1. + .022 * shimmer * smoothstep(1., .7, abs(x)) * smoothstep(.0, .35, at.y);
 
       // On the table, the glow through the water grows as the glass fills.
-      float outer = .79 + .21 * at.y / COS / 2.86;
-      float table = max(smoothstep(outer, outer + .14, abs(at.x)), smoothstep(-.14, -.32, at.y));
+      float outer = .79 + .21 * at.y / 2.86;
+      float table = at.y > 0. ? smoothstep(outer, outer + .14, abs(at.x))
+                              : smoothstep(1., 1.18, length(vec2(at.x / .79, (at.y + .022) / .31)));
       float below = smoothstep(near + px, near - px, at.y);
       vec3 rgb = mix(glass, water, mix(below, smoothstep(0., 1., level), table) * wet);
 
       // The top of the water
-      vec2 on = vec2(x, clamp((at.y - c - lift * mix(1., .6, (at.y - near) / max(.001, far - near))) / (r * SIN), -1., 1.));
+      vec2 on = vec2(x, clamp((at.y - c - lift * mix(1., .6, (at.y - near) / max(.001, far - near))) / e.z, -1., 1.));
       float slope = waves(on);
       vec2 seen = on + vec2(slope * .035, slope * .05) * (1. - dot(on, on) * .8);
       float step_ = level * 5.; int i = clamp(int(step_), 0, 4);
@@ -154,7 +168,7 @@
 
   const images = ["empty", "full", "surfaces"].map(name => {
     const image = new Image();
-    image.src = `img/glass-${name}.webp`;
+    image.src = `img/glass-${name}.webp?v=3`;
     return image;
   });
   const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false });
@@ -280,8 +294,8 @@
   const spot = e => {
     const box = stage.getBoundingClientRect();
     const x = (e.clientX - box.left) / box.width * W, y = (e.clientY - box.top) / box.height * H;
-    const z = height(), r = inside(z) * UNIT, on = (x - CX) / r, up = (toY(z * COS) - y) / (r * SIN);
-    return { x: on, y: Math.max(-.6, Math.min(.8, up)), wet: up < 1.3 && y < toY(-0.15) && Math.abs(on) < 1 };
+    const e2 = ellipse(height()), on = (x - CX) / e2.rx, up = (e2.y - y) / e2.ry;
+    return { x: on, y: Math.max(-.6, Math.min(.8, up)), wet: up < 1.3 && y < toY(-0.33) && Math.abs(on) < 1 };
   };
   stage.addEventListener("pointerdown", e => {
     const p = spot(e);
